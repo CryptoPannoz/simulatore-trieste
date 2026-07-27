@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulatore Affitto vs Vendita — Appartamento a Trieste (con mutuo)</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page:           #f9f9f7;
+    --surface:        #fcfcfb;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --muted:          #898781;
+    --grid:           #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+    --series-vendita: #2a78d6;
+    --series-affitto: #1baf7a;
+    --good:           #006300;
+    --bad:            #a4271b;
+    --accent-wash-v:  rgba(42,120,214,0.08);
+    --accent-wash-a:  rgba(27,175,122,0.08);
+    --accent-wash-m:  rgba(164,39,27,0.07);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page:           #0d0d0d;
+      --surface:        #1a1a19;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --muted:          #898781;
+      --grid:           #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+      --series-vendita: #3987e5;
+      --series-affitto: #199e70;
+      --good:           #0ca30c;
+      --bad:            #ff8a70;
+      --accent-wash-v:  rgba(57,135,229,0.12);
+      --accent-wash-a:  rgba(25,158,112,0.12);
+      --accent-wash-m:  rgba(255,138,112,0.11);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--page);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.45;
+    padding: 24px 16px 64px;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header h1 { font-size: 1.45rem; letter-spacing: -0.01em; }
+  header p  { color: var(--text-secondary); font-size: 0.92rem; margin-top: 4px; }
+
+  .layout { display: grid; grid-template-columns: 380px 1fr; gap: 20px; margin-top: 20px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+  }
+  .card + .card { margin-top: 16px; }
+  .card h2 {
+    font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--muted); margin-bottom: 12px; font-weight: 600;
+  }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; vertical-align: baseline; }
+
+  .field { display: grid; grid-template-columns: 1fr 108px; gap: 8px; align-items: center; margin-bottom: 9px; }
+  .field label { font-size: 0.86rem; color: var(--text-secondary); }
+  .field input[type=number], .field select {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--baseline);
+    border-radius: 8px;
+    background: var(--page);
+    color: var(--text-primary);
+    font: inherit; font-size: 0.9rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .field select { text-align: left; }
+  .field.wide { grid-template-columns: 1fr; }
+  .field.wide select { text-align: left; }
+  .hint { font-size: 0.76rem; color: var(--muted); margin: -4px 0 10px; }
+  .readout {
+    font-size: 0.82rem; color: var(--text-secondary);
+    background: var(--accent-wash-m); border-radius: 8px; padding: 8px 10px; margin: 2px 0 10px;
+  }
+  .readout strong { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .kpi {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+  }
+  .kpi .label { font-size: 0.78rem; color: var(--muted); }
+  .kpi .value { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.01em; margin-top: 2px; }
+  .kpi .sub   { font-size: 0.78rem; color: var(--text-secondary); margin-top: 2px; }
+  .kpi.vendita { background: var(--accent-wash-v); }
+  .kpi.affitto { background: var(--accent-wash-a); }
+  .kpi.mutuo   { background: var(--accent-wash-m); }
+  .kpi .value.neg { color: var(--bad); }
+  .kpi .value.pos { color: var(--good); }
+
+  .rc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 700px) { .rc-grid { grid-template-columns: 1fr; } }
+  .rc-title { font-size: 0.88rem; font-weight: 600; margin-bottom: 8px; }
+  .rc-item {
+    display: flex; justify-content: space-between; gap: 10px;
+    font-size: 0.86rem; padding: 4px 0; border-bottom: 1px dashed var(--grid);
+    color: var(--text-secondary);
+  }
+  .rc-item span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rc-item.total {
+    color: var(--text-primary); font-weight: 650;
+    border-bottom: none; border-top: 1.5px solid var(--baseline); margin-top: 2px; padding-top: 7px;
+  }
+  .rc-item.sub-total {
+    color: var(--text-primary); font-weight: 600;
+    border-bottom: none; border-top: 1px solid var(--grid); margin-top: 2px; padding-top: 6px;
+  }
+  .rc-item.negative span:last-child { color: var(--bad); }
+  .verdict {
+    margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--grid);
+    font-size: 0.95rem;
+  }
+  .verdict strong { font-weight: 650; }
+  .verdict .tip { display: block; margin-top: 8px; color: var(--text-secondary); font-size: 0.9rem; }
+
+  .pb-row { margin-top: 16px; }
+  .pb-row:first-of-type { margin-top: 4px; }
+  .pb-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.86rem; margin-bottom: 6px; flex-wrap: wrap; }
+  .pb-head .pb-name { font-weight: 600; }
+  .pb-head .pb-amount { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  .pb-bar { position: relative; display: flex; height: 22px; border-radius: 6px; background: var(--page); border: 1px solid var(--border); overflow: hidden; }
+  .pb-seg { height: 100%; min-width: 0; }
+  .pb-seg + .pb-seg { margin-left: 2px; }
+  .pb-marker { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text-primary); opacity: 0.55; }
+  .pb-note { font-size: 0.82rem; color: var(--text-secondary); margin-top: 6px; }
+  .pb-note strong { color: var(--text-primary); font-weight: 650; }
+  .pb-note strong.bad { color: var(--bad); }
+
+  .chart-card { margin-top: 16px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+  .chart-head h3 { font-size: 1rem; font-weight: 600; }
+  .legend { display: flex; gap: 16px; font-size: 0.82rem; color: var(--text-secondary); }
+  .legend .swatch { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+  #chartWrap { position: relative; margin-top: 10px; }
+  canvas { width: 100%; height: 320px; display: block; }
+  #tooltip {
+    position: absolute; pointer-events: none; display: none;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-size: 0.8rem; box-shadow: 0 4px 14px rgba(0,0,0,0.12);
+    white-space: nowrap; z-index: 5;
+  }
+  #tooltip .t-title { font-weight: 600; margin-bottom: 3px; }
+  #tooltip .row { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+  #tooltip .sw { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+
+  .table-toggle {
+    background: none; border: 1px solid var(--baseline); border-radius: 8px;
+    color: var(--text-secondary); font: inherit; font-size: 0.8rem;
+    padding: 4px 10px; cursor: pointer;
+  }
+  .table-toggle:hover { background: var(--page); }
+  .table-scroll { overflow-x: auto; }
+  #dataTable { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.84rem; display: none; }
+  #dataTable th, #dataTable td {
+    padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--grid);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  #dataTable th { color: var(--muted); font-weight: 600; }
+  #dataTable th:first-child, #dataTable td:first-child { text-align: left; }
+  #dataTable td.neg { color: var(--bad); }
+
+  details.method { margin-top: 20px; color: var(--text-secondary); font-size: 0.85rem; }
+  details.method summary { cursor: pointer; color: var(--muted); font-size: 0.82rem; }
+  details.method ul { margin: 8px 0 0 18px; }
+  details.method li { margin-bottom: 4px; }
+  footer { margin-top: 28px; font-size: 0.78rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Simulatore Affitto vs Vendita — con mutuo</h1>
+    <p>Appartamento a Trieste comprato con mutuo. Il confronto è sul <strong>patrimonio netto</strong> (immobile − debito residuo), non sul valore lordo: modifica i parametri, tutto si ricalcola in tempo reale.</p>
+  </header>
+
+  <div class="layout">
+    <!-- ============ PARAMETRI ============ -->
+    <div>
+      <div class="card">
+        <h2>Immobile</h2>
+        <div class="field"><label for="sup">Superficie (m²)</label><input type="number" id="sup" value="85" min="10" step="1"></div>
+        <div class="field"><label for="prezzoMqMin">Prezzo €/m² — PRUDENTE</label><input type="number" id="prezzoMqMin" value="1900" min="300" step="50"></div>
+        <div class="field"><label for="prezzoMqMed">Prezzo €/m² — CENTRALE</label><input type="number" id="prezzoMqMed" value="2150" min="300" step="50"></div>
+        <div class="field"><label for="prezzoMqMax">Prezzo €/m² — OTTIMISTA</label><input type="number" id="prezzoMqMax" value="2400" min="300" step="50"></div>
+        <p class="hint">Grafico e confronto pluriennale usano il CENTRALE; KPI e resoconto mostrano l'intero range.</p>
+        <div class="field"><label for="pertinenze">Box / posto auto / cantina (€)</label><input type="number" id="pertinenze" value="0" min="0" step="500"></div>
+      </div>
+
+      <div class="card">
+        <h2><span class="dot" style="background:var(--bad)"></span>Il mutuo</h2>
+        <div class="field"><label for="debito">Debito residuo oggi (€)</label><input type="number" id="debito" value="123600" min="0" step="1000"></div>
+        <div class="field"><label for="tan">Tasso (TAN, %)</label><input type="number" id="tan" value="2.8" min="0" max="12" step="0.05"></div>
+        <div class="field"><label for="anniMutuo">Anni residui</label><input type="number" id="anniMutuo" value="21" min="0" max="40" step="1"></div>
+        <div class="readout" id="rataReadout">—</div>
+        <p class="hint">La rata è calcolata all'italiana/francese (rata costante). Se la tua rata reale è diversa, aggiusta TAN o anni residui finché coincide: è il modo più rapido per calibrare il modello. Tasso variabile: usa il tasso medio che ti aspetti.</p>
+        <div class="field"><label for="penale">Penale estinzione anticipata (€)</label><input type="number" id="penale" value="0" min="0" step="100"></div>
+        <p class="hint">Sui mutui a persone fisiche per immobili abitativi stipulati dal 2/2/2007 la penale è vietata (legge Bersani): lascia 0. Metti un valore solo per mutui più vecchi o non tutelati.</p>
+      </div>
+
+      <div class="card">
+        <h2><span class="dot" style="background:var(--series-vendita)"></span>Scenario vendita</h2>
+        <div class="field"><label for="provv">Provvigione agenzia lato venditore (%)</label><input type="number" id="provv" value="3" min="0" max="10" step="0.5"></div>
+        <div class="field"><label for="ivaProvv">IVA su provvigione (%)</label><input type="number" id="ivaProvv" value="22" min="0" max="22" step="1"></div>
+        <div class="field"><label for="speseVendita">Spese fisse vendita (€)</label><input type="number" id="speseVendita" value="800" min="0" step="100"></div>
+        <p class="hint">APE, visure, eventuale tecnico per la conformità catastale/urbanistica.</p>
+        <div class="field wide">
+          <label for="regimePlus">Plusvalenza</label>
+          <select id="regimePlus">
+            <option value="auto" selected>Tassata 26% entro 5 anni dall'acquisto</option>
+            <option value="esente">Sempre esente (è stata abitazione principale)</option>
+          </select>
+        </div>
+        <div class="field"><label for="anniPossesso">Anni dall'acquisto (oggi)</label><input type="number" id="anniPossesso" value="4" min="0" max="60" step="0.5"></div>
+        <div id="plusFields">
+          <div class="field"><label for="prezzoAcquisto">Prezzo di acquisto (€)</label><input type="number" id="prezzoAcquisto" value="155000" min="0" step="1000"></div>
+          <div class="field"><label for="costiInerenti">Costi inerenti + lavori (€)</label><input type="number" id="costiInerenti" value="12000" min="0" step="1000"></div>
+          <p class="hint">Notaio, imposte d'acquisto, provvigione pagata all'epoca, ristrutturazioni: si sommano al costo e abbassano la plusvalenza tassabile.</p>
+          <div class="field"><label for="decadenza">Decadenza benefici prima casa (€)</label><input type="number" id="decadenza" value="0" min="0" step="500"></div>
+          <p class="hint">Se hai comprato con le agevolazioni prima casa e vendi entro 5 anni senza ricomprare entro 1 anno: differenza d'imposta + sanzione 30% + interessi. Lascia 0 se non ti riguarda.</p>
+        </div>
+        <div class="field"><label for="rendAlt">Rendimento netto reinvestimento (%/anno)</label><input type="number" id="rendAlt" value="3" min="0" max="15" step="0.1"></div>
+        <p class="hint">Es. BTP ~3,3% lordo ≈ 2,9% netto (imposta 12,5%). È anche il costo-opportunità della liquidità che metti ogni anno se il cash flow è negativo.</p>
+      </div>
+
+      <div class="card">
+        <h2><span class="dot" style="background:var(--series-affitto)"></span>Scenario affitto</h2>
+        <div class="field"><label for="canone">Canone LORDO (€/mese)</label><input type="number" id="canone" value="850" min="0" step="25"></div>
+        <div class="field"><label for="canonePert">Canone box / posto auto (€/mese)</label><input type="number" id="canonePert" value="0" min="0" step="5"></div>
+        <p class="hint">Canone lordo di mercato, quello dell'annuncio: tasse, sfitto e costi li sottrae il simulatore.</p>
+        <div class="field wide">
+          <label for="regimeAffitto">Regime fiscale</label>
+          <select id="regimeAffitto">
+            <option value="cedolare21" selected>Cedolare secca 21% (4+4)</option>
+            <option value="concordato10">Concordato 3+2 / studenti — cedolare 10% + IMU −25%</option>
+            <option value="irpef">IRPEF ordinaria (sul 95% del canone)</option>
+          </select>
+        </div>
+        <div class="field" id="scontoConcRow" style="display:none"><label for="scontoConc">Sconto canone concordato (%)</label><input type="number" id="scontoConc" value="15" min="0" max="40" step="1"></div>
+        <div class="field" id="aliqIrpefRow" style="display:none"><label for="aliqIrpef">Aliquota marginale IRPEF (%)</label><input type="number" id="aliqIrpef" value="35" min="23" max="47" step="1"></div>
+        <div class="field"><label for="imu">IMU annua (€)</label><input type="number" id="imu" value="1000" min="0" step="50"></div>
+        <p class="hint">Da affittata l'IMU è sempre dovuta (aliquota seconda casa), anche se oggi è esente come abitazione principale.</p>
+        <div class="field"><label for="condominio">Condominio a carico proprietario (€/anno)</label><input type="number" id="condominio" value="400" min="0" step="50"></div>
+        <div class="field"><label for="manut">Manutenzione (% del canone)</label><input type="number" id="manut" value="5" min="0" max="30" step="0.5"></div>
+        <div class="field"><label for="assic">Assicurazione (€/anno)</label><input type="number" id="assic" value="250" min="0" step="50"></div>
+        <div class="field"><label for="sfitto">Sfitto / morosità (%)</label><input type="number" id="sfitto" value="5" min="0" max="30" step="0.5"></div>
+        <div class="field"><label for="agenziaLoc">Agenzia locazione (€/anno, ammort.)</label><input type="number" id="agenziaLoc" value="400" min="0" step="50"></div>
+        <div class="field"><label for="straord">Straordinaria futura (accantonamento €/anno)</label><input type="number" id="straord" value="900" min="0" step="100"></div>
+        <p class="hint">Quota annua per i lavori grossi che arriveranno (facciata, tetto, ascensore, caldaia). Regola pratica: ~0,5% del valore all'anno.</p>
+        <div class="field"><label for="rivalCanone">Rivalutazione canone (%/anno)</label><input type="number" id="rivalCanone" value="0" min="0" max="8" step="0.1"></div>
+        <p class="hint">Con la cedolare secca si rinuncia agli adeguamenti ISTAT: 0 è il valore corretto (alzalo solo tra un contratto e l'altro).</p>
+      </div>
+
+      <div class="card">
+        <h2>Confronto pluriennale</h2>
+        <div class="field"><label for="anni">Orizzonte (anni)</label><input type="number" id="anni" value="10" min="1" max="30" step="1"></div>
+        <div class="field"><label for="apprezz">Apprezzamento immobile (%/anno)</label><input type="number" id="apprezz" value="0" min="-5" max="8" step="0.1"></div>
+        <div class="field"><label for="svalut">Svalutazione per vetustà a fine periodo (%)</label><input type="number" id="svalut" value="10" min="0" max="60" step="1"></div>
+        <p class="hint">Solo scenario affitto: usura da locazione e invecchiamento di finiture e impianti, applicata linearmente. Prassi estimativa: 10–20% se mantenuto bene.</p>
+        <div class="field"><label for="inflazione">Inflazione (%/anno)</label><input type="number" id="inflazione" value="2.5" min="0" max="10" step="0.1"></div>
+        <p class="hint">Fa crescere IMU, condominio e costi fissi. La rata del mutuo invece resta nominale: l'inflazione la erode a tuo favore.</p>
+        <div class="field wide">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="valoriReali" checked>
+            Mostra valori reali (al netto dell'inflazione)
+          </label>
+        </div>
+        <div class="field wide">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
+            <input type="checkbox" id="vendiFine" checked>
+            Nello scenario affitto, vendi a fine periodo (applica costi di vendita)
+          </label>
+        </div>
+        <p class="hint">Lasciala attiva per un confronto alla pari: se la togli, lo scenario affitto conta l'immobile a valore pieno senza mai pagare provvigione e spese, e parte avvantaggiato esattamente di quei costi.</p>
+      </div>
+    </div>
+
+    <!-- ============ RISULTATI ============ -->
+    <div>
+      <div class="kpis">
+        <div class="kpi vendita">
+          <div class="label">Valore immobile oggi</div>
+          <div class="value" id="kValore">—</div>
+          <div class="sub" id="kValoreSub">—</div>
+        </div>
+        <div class="kpi vendita">
+          <div class="label">Cassa netta vendendo oggi</div>
+          <div class="value" id="kCassa">—</div>
+          <div class="sub" id="kCassaSub">—</div>
+        </div>
+        <div class="kpi mutuo">
+          <div class="label">Rata mutuo</div>
+          <div class="value" id="kRata">—</div>
+          <div class="sub" id="kRataSub">—</div>
+        </div>
+        <div class="kpi affitto">
+          <div class="label">Affitto netto anno 1 (prima della rata)</div>
+          <div class="value" id="kAffittoNetto">—</div>
+          <div class="sub" id="kAffittoSub">—</div>
+        </div>
+        <div class="kpi affitto">
+          <div class="label">Cash flow anno 1 (dopo la rata)</div>
+          <div class="value" id="kCashFlow">—</div>
+          <div class="sub" id="kCashFlowSub">—</div>
+        </div>
+        <div class="kpi affitto">
+          <div class="label">Rendimento netto affitto</div>
+          <div class="value" id="kYield">—</div>
+          <div class="sub" id="kYieldSub">—</div>
+        </div>
+      </div>
+
+      <div class="card chart-card" id="resocontoCard">
+        <h2>Resoconto — dal lordo al netto</h2>
+        <div class="rc-grid">
+          <div>
+            <div class="rc-title"><span class="dot" style="background:var(--series-vendita)"></span>Vendita oggi (una tantum)</div>
+            <div id="rcVendita"></div>
+          </div>
+          <div>
+            <div class="rc-title"><span class="dot" style="background:var(--series-affitto)"></span>Affitto (anno 1)</div>
+            <div id="rcAffitto"></div>
+          </div>
+        </div>
+        <div class="verdict" id="verdict">—</div>
+      </div>
+
+      <div class="card chart-card" id="mutuoCard">
+        <h2 id="mutuoTitle">Il mutuo e il cash flow</h2>
+        <div id="pbRata" class="pb-row"></div>
+        <div id="pbCash" class="pb-row"></div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="chart-head">
+          <h3 id="chartTitle">Patrimonio netto nel tempo</h3>
+          <div style="display:flex;align-items:center;gap:14px">
+            <div class="legend">
+              <span><span class="swatch" style="background:var(--series-vendita)"></span>Vendita + reinvestimento</span>
+              <span><span class="swatch" style="background:var(--series-affitto)"></span>Affitto (immobile − mutuo + cassa)</span>
+            </div>
+            <button class="table-toggle" id="tblBtn" aria-expanded="false">Tabella</button>
+          </div>
+        </div>
+        <div id="chartWrap">
+          <canvas id="chart" height="320" role="img" aria-label="Grafico a linee: patrimonio netto per anno nei due scenari, vendita e affitto"></canvas>
+          <div id="tooltip"></div>
+        </div>
+        <div class="table-scroll">
+          <table id="dataTable" aria-label="Dati del grafico anno per anno">
+            <thead><tr><th>Anno</th><th>Vendita + reinvestimento</th><th>Affitto (patrim. netto)</th><th>Differenza</th><th>Cash flow annuo</th><th>Cassa cumulata</th><th>Debito residuo</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <details class="method">
+        <summary>Come calcola (metodologia e semplificazioni)</summary>
+        <ul>
+          <li><strong>Si confronta il patrimonio NETTO</strong>, non il valore dell'immobile: con un mutuo in corso il paragone corretto è tra la cassa che liberi vendendo e l'equity (immobile − debito residuo) che continui a costruire affittando.</li>
+          <li><strong>Cassa netta vendendo</strong> = valore − provvigione (+IVA) − spese fisse − eventuale imposta 26% sulla plusvalenza − eventuale decadenza prima casa − debito residuo − penale di estinzione. Se il risultato è negativo, vendere richiede di metterci dei soldi.</li>
+          <li><strong>Range di prezzo</strong>: i tre €/m² (prudente/centrale/ottimista) danno il range di valore e di cassa mostrato in KPI e resoconto; grafico, tabella e confronto pluriennale usano solo lo scenario centrale.</li>
+          <li><strong>Mutuo</strong>: ammortamento francese a rata costante, calcolata da debito residuo, TAN e anni residui. Ogni anno la quota interessi è un costo puro, la quota capitale è patrimonio che rientra (riduce il debito). La rata resta nominale: in valori reali pesa sempre meno.</li>
+          <li><strong>Interessi non deducibili</strong>: su un immobile locato gli interessi del mutuo non si scaricano — né con la cedolare secca (che tassa il canone lordo) né con l'IRPEF (la detrazione 19% richiede l'abitazione principale). Sono un costo pieno e il modello li tratta così.</li>
+          <li><strong>Affitto netto annuo</strong> = canoni × (1 − sfitto) − imposta (cedolare sul canone effettivo, o IRPEF sul 95%) − IMU (−25% se concordato) − condominio − manutenzione − assicurazione − agenzia − accantonamento straordinaria. <strong>Cash flow</strong> = affitto netto − rata annua del mutuo.</li>
+          <li><strong>Scenario affitto</strong>: patrimonio = valore immobile (apprezzato e svalutato per vetustà) − debito residuo − costi di vendita a fine periodo (se selezionato) + cassa cumulata. La cassa cumulata capitalizza al rendimento del reinvestimento; se è negativa, lo stesso tasso rappresenta il costo-opportunità della liquidità che immetti ogni anno.</li>
+          <li><strong>Plusvalenza</strong>: tassata al 26% su (valore − prezzo di acquisto − costi inerenti) solo se la vendita avviene entro 5 anni dall'acquisto. Il modello lo verifica <em>sia</em> per la vendita di oggi <em>sia</em> per la vendita a fine orizzonte nello scenario affitto: aspettare può azzerare l'imposta.</li>
+          <li><strong>Inflazione</strong>: fa crescere ogni anno IMU, condominio, assicurazione, agenzia e accantonamento. Con "valori reali" attivo, grafico, tabella e differenze sono deflazionati (potere d'acquisto di oggi). Restano invece <em>nominali</em> i KPI e il pannello del mutuo — rata, interessi e cash flow dell'anno 1 sono quello che esce davvero dal conto corrente.</li>
+          <li><strong>Svalutazione per vetustà</strong> (solo scenario affitto): dopo anni di locazione finiture e impianti invecchiano — la % impostata si applica linearmente al valore fino all'orizzonte.</li>
+          <li><strong>Semplificazioni</strong>: la cedolare è applicata al canone al netto dello sfitto (corretto per i mesi vuoti, ottimistico in caso di morosità con contratto ancora attivo); TAN fisso; non sono modellati affitti brevi/turistici, surroga o rinegoziazione del mutuo, né la tassazione della plusvalenza sugli immobili con Superbonus concluso da meno di 10 anni.</li>
+        </ul>
+      </details>
+
+      <footer>Simulazione indicativa a scopo di confronto — non è consulenza finanziaria o fiscale. Verifica plusvalenza, rendita catastale, aliquote IMU e condizioni del mutuo con il commercialista e con la banca. <strong>Rischio non modellato</strong>: con un mutuo in corso, un inquilino moroso non sospende la rata — serve un cuscinetto di liquidità.</footer>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const fmtEUR = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0, useGrouping: 'always' });
+  const fmtPct = v => v.toLocaleString('it-IT', { maximumFractionDigits: 1 }) + '%';
+  const fmtPct0 = v => v.toLocaleString('it-IT', { maximumFractionDigits: 0 }) + '%';
+  const signEUR = v => (v >= 0 ? '+' : '−') + fmtEUR.format(Math.abs(v));
+  const nAnni = n => n + (n === 1 ? ' anno' : ' anni');
+
+  const inputIds = ['sup','prezzoMqMin','prezzoMqMed','prezzoMqMax','pertinenze',
+    'debito','tan','anniMutuo','penale',
+    'provv','ivaProvv','speseVendita','regimePlus','anniPossesso','prezzoAcquisto','costiInerenti','decadenza','rendAlt',
+    'canone','canonePert','regimeAffitto','scontoConc','aliqIrpef','imu','condominio','manut','assic','sfitto',
+    'agenziaLoc','straord','rivalCanone',
+    'anni','apprezz','svalut','inflazione','valoriReali','vendiFine'];
+
+  function readParams() {
+    const n = id => parseFloat($(id).value) || 0;
+    return {
+      sup: n('sup'), pertinenze: n('pertinenze'),
+      prezzoMq: n('prezzoMqMed'), prezzoMqMin: n('prezzoMqMin'), prezzoMqMax: n('prezzoMqMax'),
+      debito: n('debito'), tan: n('tan') / 100, anniMutuo: n('anniMutuo'), penale: n('penale'),
+      provv: n('provv') / 100, ivaProvv: n('ivaProvv') / 100, speseVendita: n('speseVendita'),
+      regimePlus: $('regimePlus').value, anniPossesso: n('anniPossesso'),
+      prezzoAcquisto: n('prezzoAcquisto'), costiInerenti: n('costiInerenti'), decadenza: n('decadenza'),
+      rendAlt: n('rendAlt') / 100,
+      canone: n('canone'), canonePert: n('canonePert'),
+      regimeAffitto: $('regimeAffitto').value, scontoConc: n('scontoConc') / 100, aliqIrpef: n('aliqIrpef') / 100,
+      imu: n('imu'), condominio: n('condominio'), manut: n('manut') / 100, assic: n('assic'), sfitto: n('sfitto') / 100,
+      agenziaLoc: n('agenziaLoc'), straord: n('straord'), rivalCanone: n('rivalCanone') / 100,
+      anni: Math.max(1, Math.round(n('anni'))), apprezz: n('apprezz') / 100, svalut: n('svalut') / 100,
+      inflazione: n('inflazione') / 100, valoriReali: $('valoriReali').checked,
+      vendiFine: $('vendiFine').checked,
+    };
+  }
+
+  // ---------- Mutuo: ammortamento francese ----------
+  function pianoMutuo(p, orizzonteMax) {
+    const im = p.tan / 12;
+    const M = Math.round(p.anniMutuo * 12);
+    let rata = 0;
+    if (p.debito > 0 && M > 0) rata = im === 0 ? p.debito / M : p.debito * im / (1 - Math.pow(1 + im, -M));
+    const years = [];
+    let debito = p.debito, mese = 0;
+    for (let t = 1; t <= orizzonteMax; t++) {
+      let interessi = 0, capitale = 0;
+      for (let m = 0; m < 12; m++) {
+        if (mese >= M || debito <= 0.005) break;
+        const i = debito * im;
+        const q = Math.min(rata - i, debito);
+        debito -= q; interessi += i; capitale += q; mese++;
+      }
+      years.push({ interessi, capitale, rataAnnua: interessi + capitale, debitoFine: Math.max(0, debito) });
+    }
+    // anno di estinzione (0 = nessun mutuo)
+    const estinzione = p.debito > 0 && M > 0 ? Math.ceil(M / 12) : 0;
+    return {
+      rata, mesi: M, estinzione,
+      anno: t => years[t - 1] || { interessi: 0, capitale: 0, rataAnnua: 0, debitoFine: 0 },
+      debitoA: t => (t <= 0 ? p.debito : (years[t - 1] ? years[t - 1].debitoFine : 0)),
+    };
+  }
+
+  function costiVendita(valore, p) {
+    return valore * p.provv * (1 + p.ivaProvv) + p.speseVendita;
+  }
+
+  // Imposta sulla plusvalenza per una vendita fatta dopo `dt` anni da oggi
+  function plusTax(valore, dt, p) {
+    if (p.regimePlus === 'esente') return 0;
+    if (p.anniPossesso + dt > 5) return 0;               // oltre 5 anni dall'acquisto: esente
+    return Math.max(0, valore - p.prezzoAcquisto - p.costiInerenti) * 0.26;
+  }
+  // Decadenza prima casa: solo se la vendita cade entro 5 anni dall'acquisto
+  function decadenzaAt(dt, p) {
+    return p.anniPossesso + dt <= 5 ? p.decadenza : 0;
+  }
+
+  function compute(p) {
+    const ORIZZONTE_MAX = 100;
+    const mut = pianoMutuo(p, ORIZZONTE_MAX);
+    const valore = p.sup * p.prezzoMq + p.pertinenze;
+
+    // --- Vendita oggi ---
+    const plusTaxOggi = plusTax(valore, 0, p);
+    const decOggi = decadenzaAt(0, p);
+    const nettoVendita = valore - costiVendita(valore, p) - plusTaxOggi - decOggi;
+    const cassaOggi = nettoVendita - p.debito - (p.debito > 0 ? p.penale : 0);
+
+    // --- Affitto: canone anno 1 ---
+    const scontoConc = p.regimeAffitto === 'concordato10' ? (1 - p.scontoConc) : 1;
+    const canoneMensile = (p.canone + p.canonePert) * scontoConc;
+    const imuEff = p.regimeAffitto === 'concordato10' ? p.imu * 0.75 : p.imu;
+
+    function nettoAffittoAnno(t) { // t = 1..n
+      const lordo = canoneMensile * 12 * Math.pow(1 + p.rivalCanone, t - 1);
+      const effettivo = lordo * (1 - p.sfitto);
+      let imposta;
+      if (p.regimeAffitto === 'cedolare21') imposta = effettivo * 0.21;
+      else if (p.regimeAffitto === 'concordato10') imposta = effettivo * 0.10;
+      else imposta = effettivo * 0.95 * p.aliqIrpef;
+      const fattInfl = Math.pow(1 + p.inflazione, t - 1); // costi fissi crescono con l'inflazione
+      return effettivo - imposta
+        - (imuEff + p.assic + p.agenziaLoc + p.condominio + p.straord) * fattInfl
+        - lordo * p.manut;
+    }
+    const cashFlowAnno = t => nettoAffittoAnno(t) - mut.anno(t).rataAnnua;
+
+    const defl = t => Math.pow(1 + p.inflazione, t);
+    const valImm = t => valore * Math.pow(1 + p.apprezz, t) * (1 - p.svalut * (t / p.anni));
+
+    // --- Serie pluriennali (nominali) ---
+    // Con "vendi a fine periodo" i due scenari partono dallo stesso punto: la differenza è solo la decisione.
+    const serieVendita = [cassaOggi];
+    const serieAffitto = [p.vendiFine ? cassaOggi : valore - p.debito];
+    const cashFlows = [0];
+    const cumCassaSimple = [0]; // cassa cumulata senza reinvestimento (deflazionata se richiesto)
+    let cumCassa = 0;
+    for (let t = 1; t <= p.anni; t++) {
+      serieVendita.push(serieVendita[t - 1] * (1 + p.rendAlt));
+      const cf = cashFlowAnno(t);
+      cashFlows.push(cf);
+      cumCassa = cumCassa * (1 + p.rendAlt) + cf;
+      cumCassaSimple.push(cumCassaSimple[t - 1] + (p.valoriReali ? cf / defl(t) : cf));
+      const V = valImm(t);
+      const D = mut.debitoA(t);
+      let uscite = 0;
+      if (p.vendiFine) uscite = costiVendita(V, p) + plusTax(V, t, p) + decadenzaAt(t, p) + (D > 0 ? p.penale : 0);
+      serieAffitto.push(V - uscite - D + cumCassa);
+    }
+
+    // --- Serie da mostrare (deflazionate se richiesto) ---
+    const dispVendita = serieVendita.map((v, t) => p.valoriReali ? v / defl(t) : v);
+    const dispAffitto = serieAffitto.map((v, t) => p.valoriReali ? v / defl(t) : v);
+
+    // --- Breakdown anno 1 ---
+    const lordo1 = canoneMensile * 12;
+    const sfittoLoss1 = lordo1 * p.sfitto;
+    const eff1 = lordo1 - sfittoLoss1;
+    let imposta1, impostaLabel;
+    if (p.regimeAffitto === 'cedolare21') { imposta1 = eff1 * 0.21; impostaLabel = 'Cedolare secca 21%'; }
+    else if (p.regimeAffitto === 'concordato10') { imposta1 = eff1 * 0.10; impostaLabel = 'Cedolare secca 10% (concordato)'; }
+    else { imposta1 = eff1 * 0.95 * p.aliqIrpef; impostaLabel = 'IRPEF ' + (p.aliqIrpef * 100).toLocaleString('it-IT') + '% (sul 95%)'; }
+    const gest1 = lordo1 * p.manut + p.assic + p.agenziaLoc + p.condominio;
+    const provvTot = valore * p.provv * (1 + p.ivaProvv);
+
+    // --- Aggregati mutuo sull'orizzonte ---
+    let interessiTot = 0, capitaleTot = 0;
+    for (let t = 1; t <= p.anni; t++) { interessiTot += mut.anno(t).interessi; capitaleTot += mut.anno(t).capitale; }
+
+    // --- Range di prezzo ---
+    const venditaAt = pmq => {
+      const val = p.sup * pmq + p.pertinenze;
+      const netto = val - costiVendita(val, p) - plusTax(val, 0, p) - decOggi;
+      return { val, netto, cassa: netto - p.debito - (p.debito > 0 ? p.penale : 0) };
+    };
+    const pmqLo = Math.min(p.prezzoMqMin, p.prezzoMqMax), pmqHi = Math.max(p.prezzoMqMin, p.prezzoMqMax);
+    const range = { lo: venditaAt(pmqLo), hi: venditaAt(pmqHi), pmqLo, pmqHi };
+
+    return {
+      valore, plusTaxOggi, decOggi, nettoVendita, cassaOggi, mut,
+      netto1: nettoAffittoAnno(1), cashFlow1: cashFlowAnno(1), lordo1,
+      rataAnnua1: mut.anno(1).rataAnnua, interessi1: mut.anno(1).interessi, capitale1: mut.anno(1).capitale,
+      interessiTot, capitaleTot, debitoFine: mut.debitoA(p.anni),
+      cashFlowPost: cashFlowAnno(Math.max(mut.estinzione + 1, 1)),
+      serieVendita: dispVendita, serieAffitto: dispAffitto, cashFlows, cumCassaSimple, range,
+      breakdown: { sfittoLoss1, imposta1, impostaLabel, imu1: imuEff, gest1, provvTot },
+    };
+  }
+
+  // ---------- Chart ----------
+  const canvas = $('chart'), tooltip = $('tooltip');
+  let chartState = null;
+
+  function drawChart(r, p) {
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = canvas.clientWidth, cssH = 320;
+    canvas.width = cssW * dpr; canvas.height = cssH * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+
+    const css = getComputedStyle(document.documentElement);
+    const col = v => css.getPropertyValue(v).trim();
+    const cV = col('--series-vendita'), cA = col('--series-affitto');
+
+    const padL = 68, padR = 118, padT = 16, padB = 30;
+    const w = cssW - padL - padR, h = cssH - padT - padB;
+    const all = r.serieVendita.concat(r.serieAffitto);
+    const rawMax = Math.max(...all), rawMin = Math.min(0, ...all);
+    const maxV = rawMax + Math.max(Math.abs(rawMax), 1) * 0.05, minV = rawMin;
+    const span = (maxV - minV) || 1;
+    const x = t => padL + (t / p.anni) * w;
+    const y = v => padT + h - ((v - minV) / span) * h;
+
+    ctx.clearRect(0, 0, cssW, cssH);
+    ctx.font = '11px system-ui, sans-serif';
+
+    // gridlines + y labels
+    const steps = 4;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (let i = 0; i <= steps; i++) {
+      const v = minV + span * (i / steps);
+      ctx.strokeStyle = col('--grid'); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(padL, y(v)); ctx.lineTo(padL + w, y(v)); ctx.stroke();
+      ctx.fillStyle = col('--muted');
+      ctx.fillText((v / 1000).toLocaleString('it-IT', { maximumFractionDigits: 0 }) + ' k€', padL - 8, y(v));
+    }
+    // x labels
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    const xStep = Math.max(1, Math.ceil(p.anni / Math.max(2, Math.floor(w / 58))));
+    for (let t = 0; t <= p.anni; t += xStep) {
+      ctx.fillStyle = col('--muted');
+      ctx.fillText(t === 0 ? 'oggi' : 'anno ' + t, x(t), padT + h + 8);
+    }
+    // linea dello zero (se il patrimonio può andare sotto)
+    ctx.strokeStyle = col('--baseline');
+    ctx.beginPath(); ctx.moveTo(padL, y(0)); ctx.lineTo(padL + w, y(0)); ctx.stroke();
+
+    // series
+    function line(serie, color) {
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      serie.forEach((v, t) => t === 0 ? ctx.moveTo(x(t), y(v)) : ctx.lineTo(x(t), y(v)));
+      ctx.stroke();
+    }
+    line(r.serieVendita, cV);
+    line(r.serieAffitto, cA);
+
+    // etichette dirette a fine linea (testo in inchiostro, pallino a colore)
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '600 11px system-ui, sans-serif';
+    const endV = r.serieVendita[p.anni], endA = r.serieAffitto[p.anni];
+    let yV = y(endV), yA = y(endA);
+    if (Math.abs(yV - yA) < 14) { const mid = (yV + yA) / 2; yV = mid + (yV <= yA ? -7 : 7); yA = mid + (yV <= yA ? 7 : -7); }
+    [[endV, yV, cV, 'Vendita'], [endA, yA, cA, 'Affitto']].forEach(([v, yy, c, name]) => {
+      ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x(p.anni), y(v), 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = col('--text-primary');
+      ctx.fillText(name + ' ' + (v / 1000).toLocaleString('it-IT', { maximumFractionDigits: 0 }) + ' k€', x(p.anni) + 8, yy);
+    });
+
+    chartState = { x, y, padL, padT, w, h, r, p, cV, cA };
+  }
+
+  // hover crosshair + tooltip
+  canvas.addEventListener('mousemove', e => {
+    if (!chartState) return;
+    const s = chartState;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const t = Math.round(((mx - s.padL) / s.w) * s.p.anni);
+    if (t < 0 || t > s.p.anni) { tooltip.style.display = 'none'; drawChart(s.r, s.p); return; }
+    drawChart(s.r, s.p);
+    const ctx = canvas.getContext('2d');
+    ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--baseline').trim();
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(s.x(t), s.padT); ctx.lineTo(s.x(t), s.padT + s.h); ctx.stroke();
+    ctx.setLineDash([]);
+    [[s.r.serieVendita[t], s.cV], [s.r.serieAffitto[t], s.cA]].forEach(([v, c]) => {
+      ctx.fillStyle = c; ctx.beginPath(); ctx.arc(s.x(t), s.y(v), 4, 0, Math.PI * 2); ctx.fill();
+    });
+    const diff = s.r.serieAffitto[t] - s.r.serieVendita[t];
+    tooltip.innerHTML =
+      '<div class="t-title">' + (t === 0 ? 'Oggi' : 'Anno ' + t) + '</div>' +
+      '<div class="row"><span class="sw" style="background:' + s.cV + '"></span>Vendita: <strong>' + fmtEUR.format(s.r.serieVendita[t]) + '</strong></div>' +
+      '<div class="row"><span class="sw" style="background:' + s.cA + '"></span>Affitto: <strong>' + fmtEUR.format(s.r.serieAffitto[t]) + '</strong></div>' +
+      '<div class="row" style="color:var(--muted)">Differenza: ' + signEUR(diff) + '</div>';
+    tooltip.style.display = 'block';
+    const tw = tooltip.offsetWidth;
+    tooltip.style.left = Math.min(Math.max(s.x(t) - tw / 2, 0), canvas.clientWidth - tw) + 'px';
+    tooltip.style.top = '8px';
+  });
+  canvas.addEventListener('mouseleave', () => {
+    tooltip.style.display = 'none';
+    if (chartState) drawChart(chartState.r, chartState.p);
+  });
+
+  // ---------- UI update ----------
+  function update() {
+    const p = readParams();
+    $('plusFields').style.display = p.regimePlus === 'auto' ? '' : 'none';
+    $('scontoConcRow').style.display = p.regimeAffitto === 'concordato10' ? '' : 'none';
+    $('aliqIrpefRow').style.display = p.regimeAffitto === 'irpef' ? '' : 'none';
+
+    const r = compute(p);
+    const css = getComputedStyle(document.documentElement);
+    const cV = css.getPropertyValue('--series-vendita').trim();
+    const cA = css.getPropertyValue('--series-affitto').trim();
+    const cBad = css.getPropertyValue('--bad').trim();
+    const hasDebito = p.debito > 0;                       // c'è un debito da estinguere vendendo
+    const hasMutuo = hasDebito && r.mut.rata > 0;         // ...ed è un mutuo con un piano di ammortamento valido
+
+    // readout rata nel pannello parametri
+    $('rataReadout').innerHTML = hasMutuo
+      ? 'Rata calcolata: <strong>' + fmtEUR.format(r.mut.rata) + '/mese</strong> · <strong>' + fmtEUR.format(r.rataAnnua1) + '/anno</strong>'
+      : hasDebito
+        ? '⚠️ Imposta gli <strong>anni residui</strong> per calcolare la rata: il debito viene comunque sottratto dalla cassa di vendita.'
+        : 'Nessun mutuo in corso: il simulatore si comporta come un confronto senza leva.';
+
+    $('chartTitle').textContent = 'Patrimonio netto nel tempo' + (p.valoriReali ? ' — valori reali' : '');
+
+    // ---- KPI ----
+    $('kValore').textContent = fmtEUR.format(r.valore);
+    $('kValoreSub').textContent = 'range ' + fmtEUR.format(r.range.lo.val) + ' – ' + fmtEUR.format(r.range.hi.val) +
+      ' (' + p.sup + ' m² × ' + r.range.pmqLo + '–' + r.range.pmqHi + ' €/m²)';
+
+    $('kCassa').textContent = fmtEUR.format(r.cassaOggi);
+    $('kCassa').className = 'value' + (r.cassaOggi < 0 ? ' neg' : '');
+    $('kCassaSub').textContent = 'netto vendita ' + fmtEUR.format(r.nettoVendita) +
+      (hasDebito ? ' − mutuo ' + fmtEUR.format(p.debito) : '') +
+      ' · range ' + fmtEUR.format(r.range.lo.cassa) + ' – ' + fmtEUR.format(r.range.hi.cassa);
+
+    $('kRata').textContent = hasMutuo ? fmtEUR.format(r.mut.rata) + '/mese' : '—';
+    $('kRataSub').textContent = hasMutuo
+      ? fmtEUR.format(p.debito) + ' residui · ' + nAnni(p.anniMutuo) + ' · TAN ' + fmtPct(p.tan * 100)
+      : hasDebito ? fmtEUR.format(p.debito) + ' residui — manca la durata' : 'nessun mutuo in corso';
+
+    $('kAffittoNetto').textContent = fmtEUR.format(r.netto1);
+    $('kAffittoSub').textContent = 'lordo ' + fmtEUR.format(r.lordo1) + '/anno';
+
+    $('kCashFlow').textContent = signEUR(r.cashFlow1) + '/anno';
+    $('kCashFlow').className = 'value ' + (r.cashFlow1 >= 0 ? 'pos' : 'neg');
+    $('kCashFlowSub').textContent = (r.cashFlow1 >= 0 ? 'ti entrano ' : 'devi metterci ') +
+      fmtEUR.format(Math.abs(r.cashFlow1) / 12) + '/mese' +
+      (hasDebito && !hasMutuo ? ' — rata non calcolata, mancano gli anni residui' : '');
+
+    const yieldNet = r.valore > 0 ? (r.netto1 / r.valore) * 100 : 0;
+    const coc = r.cassaOggi > 0 ? (r.cashFlow1 / r.cassaOggi) * 100 : null;
+    $('kYield').textContent = fmtPct(yieldNet);
+    $('kYieldSub').textContent = 'sul valore dell\'immobile' + (coc !== null
+      ? ' · cash-on-cash ' + fmtPct(coc) + ' sulla cassa liberabile'
+      : '');
+
+    // ---- Pannello mutuo + cash flow ----
+    const cardM = $('mutuoCard');
+    if (!hasMutuo) {
+      cardM.style.display = 'none';
+    } else {
+      cardM.style.display = '';
+      $('mutuoTitle').textContent = 'Il mutuo e il cash flow — ' + fmtEUR.format(p.debito) +
+        ' residui, ' + nAnni(p.anniMutuo) + ', TAN ' + fmtPct(p.tan * 100);
+
+      // Barra 1: composizione della rata anno 1
+      const quotaCap = r.rataAnnua1 > 0 ? (r.capitale1 / r.rataAnnua1) * 100 : 0;
+      const rataBar =
+        '<div class="pb-seg" style="width:' + (100 - quotaCap) + '%;background:' + cBad + '"></div>' +
+        '<div class="pb-seg" style="width:' + quotaCap + '%;background:' + cA + '"></div>';
+      const oltre = r.mut.estinzione > p.anni;
+      const notaFine = oltre
+        ? 'Il mutuo prosegue oltre l\'orizzonte: a <strong>' + nAnni(p.anni) + '</strong> restano <strong>' +
+          fmtEUR.format(r.debitoFine) + '</strong> di debito.'
+        : 'Il mutuo si estingue nell\'<strong>anno ' + r.mut.estinzione + '</strong>: da lì il cash flow sale a circa <strong>' +
+          signEUR(r.cashFlowPost) + '/anno</strong>.';
+      $('pbRata').innerHTML =
+        '<div class="pb-head"><span class="pb-name">Rata anno 1 — ' + fmtEUR.format(r.rataAnnua1) + '</span>' +
+        '<span class="pb-amount">interessi ' + fmtEUR.format(r.interessi1) + ' · capitale ' + fmtEUR.format(r.capitale1) + '</span></div>' +
+        '<div class="pb-bar">' + rataBar + '</div>' +
+        '<div class="pb-note">Il <strong>' + fmtPct0(quotaCap) + '</strong> della rata è capitale che torna nel tuo patrimonio come minor debito; il resto sono interessi persi. ' +
+        'Sull\'orizzonte di ' + nAnni(p.anni) + ': <strong class="bad">' + fmtEUR.format(r.interessiTot) + '</strong> di interessi pagati e ' +
+        '<strong>' + fmtEUR.format(r.capitaleTot) + '</strong> di debito abbattuto. ' + notaFine + '</div>';
+
+      // Barra 2: quanto della rata copre il canone netto
+      const copertura = r.rataAnnua1 > 0 ? (r.netto1 / r.rataAnnua1) * 100 : 100;
+      const wCop = Math.max(0, Math.min(copertura, 100));
+      let cashBar = '<div class="pb-seg" style="width:' + wCop + '%;background:' + cA + '"></div>';
+      if (copertura < 100) cashBar += '<div class="pb-seg" style="width:' + (100 - wCop) + '%;background:' + cBad + '"></div>';
+      const cashNote = r.cashFlow1 >= 0
+        ? 'Il canone netto (<strong>' + fmtEUR.format(r.netto1) + '</strong>) copre tutta la rata e avanza <strong>' +
+          fmtEUR.format(r.cashFlow1) + '/anno</strong> (' + fmtEUR.format(r.cashFlow1 / 12) + '/mese).'
+        : 'Il canone netto (<strong>' + fmtEUR.format(r.netto1) + '</strong>) copre il <strong>' + fmtPct0(copertura) +
+          '</strong> della rata: ci metti <strong class="bad">' + fmtEUR.format(-r.cashFlow1) + '/anno</strong> (' +
+          fmtEUR.format(-r.cashFlow1 / 12) + '/mese) di tasca tua. Non è tutta perdita — <strong>' + fmtEUR.format(r.capitale1) +
+          '</strong> di quella rata è capitale che rientra nel patrimonio.';
+      $('pbCash').innerHTML =
+        '<div class="pb-head"><span class="pb-name"><span class="dot" style="background:' + cA + '"></span>Canone netto vs rata (anno 1)</span>' +
+        '<span class="pb-amount">cash flow ' + signEUR(r.cashFlow1) + '/anno</span></div>' +
+        '<div class="pb-bar">' + cashBar + '</div>' +
+        '<div class="pb-note">' + cashNote + '</div>';
+    }
+
+    // ---- Resoconto ----
+    const b = r.breakdown;
+    const rcRows = rows => rows.map(([l, v, cls]) =>
+      '<div class="rc-item' + (cls ? ' ' + cls : '') + '"><span>' + l + '</span><span>' + v + '</span></div>').join('');
+    const venditaRows = [
+      ['Valore di mercato (scenario centrale)', fmtEUR.format(r.valore)],
+      ['− Provvigione agenzia (' + fmtPct(p.provv * 100) + ' + IVA)', '−' + fmtEUR.format(b.provvTot)],
+      ['− Spese fisse (APE, tecnici)', '−' + fmtEUR.format(p.speseVendita)],
+      r.plusTaxOggi > 0
+        ? ['− Imposta plusvalenza 26%', '−' + fmtEUR.format(r.plusTaxOggi)]
+        : ['Plusvalenza', p.regimePlus === 'esente' ? 'esente (abitazione principale)' : 'esente (oltre 5 anni)'],
+    ];
+    if (r.decOggi > 0) venditaRows.push(['− Decadenza benefici prima casa', '−' + fmtEUR.format(r.decOggi)]);
+    if (hasDebito) {
+      venditaRows.push(['= Netto di vendita', fmtEUR.format(r.nettoVendita), 'sub-total']);
+      venditaRows.push(['− Estinzione mutuo (debito residuo)', '−' + fmtEUR.format(p.debito), r.cassaOggi < 0 ? 'negative' : '']);
+      if (p.penale > 0) venditaRows.push(['− Penale estinzione anticipata', '−' + fmtEUR.format(p.penale)]);
+    }
+    venditaRows.push(['= Cassa in tasca, subito', fmtEUR.format(r.cassaOggi), 'total']);
+    venditaRows.push(['Range prudente → ottimista', fmtEUR.format(r.range.lo.cassa) + ' → ' + fmtEUR.format(r.range.hi.cassa)]);
+
+    const affittoRows = [
+      ['Canoni LORDI (12 mesi)', fmtEUR.format(r.lordo1)],
+      ['− Sfitto / morosità (' + fmtPct(p.sfitto * 100) + ')', '−' + fmtEUR.format(b.sfittoLoss1)],
+      ['− ' + b.impostaLabel, '−' + fmtEUR.format(b.imposta1)],
+      ['− IMU' + (p.regimeAffitto === 'concordato10' ? ' (ridotta 25%)' : ''), '−' + fmtEUR.format(b.imu1)],
+      ['− Condominio, manutenzione, assicurazione, agenzia', '−' + fmtEUR.format(b.gest1)],
+      ['− Accantonamento straordinaria (facciata/tetto/impianti)', '−' + fmtEUR.format(p.straord)],
+      ['= Canone NETTO anno 1 (' + fmtPct(yieldNet) + ' sul valore)', fmtEUR.format(r.netto1), 'sub-total'],
+    ];
+    if (hasMutuo) {
+      affittoRows.push(['− Rata mutuo (' + fmtEUR.format(r.mut.rata) + ' × 12)', '−' + fmtEUR.format(r.rataAnnua1), r.cashFlow1 < 0 ? 'negative' : '']);
+      affittoRows.push(['= Cash flow anno 1', signEUR(r.cashFlow1), 'total']);
+      affittoRows.push(['di cui capitale rimborsato (patrimonio)', '+' + fmtEUR.format(r.capitale1)]);
+    }
+    $('rcVendita').innerHTML = rcRows(venditaRows);
+    $('rcAffitto').innerHTML = rcRows(affittoRows);
+
+    // ---- Verdetto ----
+    const endV = r.serieVendita[p.anni], endA = r.serieAffitto[p.anni];
+    const diff = endA - endV;
+    let breakEven = null;
+    for (let t = 1; t <= p.anni; t++) {
+      const prev = r.serieAffitto[t - 1] - r.serieVendita[t - 1];
+      const cur = r.serieAffitto[t] - r.serieVendita[t];
+      if (prev < 0 && cur >= 0) { breakEven = t; break; }
+    }
+    let msg;
+    if (diff >= 0) {
+      msg = 'A <strong>' + nAnni(p.anni) + '</strong> lo scenario <strong>affitto</strong> è avanti di <strong>' + fmtEUR.format(diff) + '</strong>' +
+            (breakEven ? ' (supera la vendita dall\'anno ' + breakEven + ')' : '') + '.';
+    } else {
+      msg = 'A <strong>' + nAnni(p.anni) + '</strong> lo scenario <strong>vendita + reinvestimento</strong> è avanti di <strong>' + fmtEUR.format(-diff) + '</strong>.';
+    }
+    msg += ' Affitto netto ' + fmtPct(yieldNet) + ' sul valore vs reinvestimento della cassa al ' + fmtPct(p.rendAlt * 100) +
+           (p.valoriReali ? ' — importi in <strong>valori reali</strong> (inflazione ' + fmtPct(p.inflazione * 100) + '/anno).' : '.');
+
+    // esborso cumulato se il cash flow è negativo
+    const esborso = r.cashFlows.filter(v => v < 0).reduce((a, v) => a + v, 0);
+    if (esborso < 0) {
+      msg += ' Nell\'orizzonte immetti <strong>' + fmtEUR.format(-esborso) + '</strong> di liquidità per tenere in piedi la rata.';
+    }
+
+    // insight plusvalenza: aspettare i 5 anni
+    if (r.plusTaxOggi > 0) {
+      const attesa = Math.max(0, 5 - p.anniPossesso);
+      const attesaTxt = attesa.toLocaleString('it-IT', { maximumFractionDigits: 1 }) + (attesa === 1 ? ' anno' : ' anni');
+      msg += '<span class="tip">💡 La plusvalenza si azzera superati i <strong>5 anni dall\'acquisto</strong>: aspettando ancora ' +
+             '<strong>~' + attesaTxt + '</strong> risparmi circa <strong>' +
+             fmtEUR.format(r.plusTaxOggi) + '</strong> di imposta' +
+             (r.decOggi > 0 ? ' e ' + fmtEUR.format(r.decOggi) + ' di decadenza prima casa' : '') + '.</span>';
+    }
+    // leva: la cassa liberata è molto minore dell'immobile
+    if (hasMutuo && r.cassaOggi > 0 && r.valore > 0 && r.cassaOggi / r.valore < 0.5) {
+      msg += '<span class="tip">⚖️ <strong>Effetto leva</strong>: vendendo liberi solo ' + fmtEUR.format(r.cassaOggi) + ' (' +
+             fmtPct0((r.cassaOggi / r.valore) * 100) + ' del valore) da far rendere al ' + fmtPct(p.rendAlt * 100) +
+             ', mentre affittando l\'apprezzamento e la svalutazione agiscono su tutti i ' + fmtEUR.format(r.valore) +
+             '. È qui che si decide il confronto: prova a muovere apprezzamento e svalutazione per vetustà.</span>';
+    }
+    if (r.cassaOggi < 0) {
+      msg += '<span class="tip">⚠️ Il netto di vendita non copre il debito residuo: vendere oggi richiede di aggiungere <strong>' +
+             fmtEUR.format(-r.cassaOggi) + '</strong> per estinguere il mutuo.</span>';
+    }
+    if (!p.vendiFine) {
+      const V = r.valore * Math.pow(1 + p.apprezz, p.anni) * (1 - p.svalut);
+      let costiFin = costiVendita(V, p) + plusTax(V, p.anni, p) + decadenzaAt(p.anni, p);
+      if (p.valoriReali) costiFin /= Math.pow(1 + p.inflazione, p.anni);
+      msg += '<span class="tip">⚠️ <strong>Confronto non alla pari</strong>: lo scenario affitto conta l\'immobile a valore pieno senza costi di vendita — circa ' +
+             fmtEUR.format(costiFin) + ' del suo vantaggio è solo questo. Riattiva la spunta "vendi a fine periodo" per il confronto omogeneo.</span>';
+    }
+    $('verdict').innerHTML = msg;
+
+    // ---- Tabella ----
+    const tbody = document.querySelector('#dataTable tbody');
+    tbody.innerHTML = '';
+    for (let t = 0; t <= p.anni; t++) {
+      const d = r.serieAffitto[t] - r.serieVendita[t];
+      const cf = t === 0 ? 0 : (p.valoriReali ? r.cashFlows[t] / Math.pow(1 + p.inflazione, t) : r.cashFlows[t]);
+      const cum = r.cumCassaSimple[t];
+      const deb = r.mut.debitoA(t);
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td>' + (t === 0 ? 'Oggi' : 'Anno ' + t) + '</td>' +
+        '<td>' + fmtEUR.format(r.serieVendita[t]) + '</td>' +
+        '<td>' + fmtEUR.format(r.serieAffitto[t]) + '</td>' +
+        '<td' + (d < 0 ? ' class="neg"' : '') + '>' + signEUR(d) + '</td>' +
+        '<td' + (cf < 0 ? ' class="neg"' : '') + '>' + (t === 0 ? '—' : signEUR(cf)) + '</td>' +
+        '<td' + (cum < 0 ? ' class="neg"' : '') + '>' + (t === 0 ? '—' : signEUR(cum)) + '</td>' +
+        '<td>' + fmtEUR.format(deb) + '</td>';
+      tbody.appendChild(tr);
+    }
+
+    drawChart(r, p);
+  }
+
+  $('tblBtn').addEventListener('click', () => {
+    const tbl = $('dataTable');
+    const open = tbl.style.display === 'table';
+    tbl.style.display = open ? 'none' : 'table';
+    $('tblBtn').setAttribute('aria-expanded', String(!open));
+    $('tblBtn').textContent = open ? 'Tabella' : 'Nascondi tabella';
+  });
+
+  inputIds.forEach(id => $(id).addEventListener('input', update));
+  window.addEventListener('resize', () => { if (chartState) drawChart(chartState.r, chartState.p); });
+  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', update);
+  update();
+})();
+</script>
+</body>
+</html>
